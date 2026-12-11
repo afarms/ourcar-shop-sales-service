@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/ourcar_shop_sales_db?sslmode=verify-full&sslrootcert=${DB_SSL_ROOT_CERT}
+    username: ${DB_USERNAME:sales_user}
+    password: ${DB_PASSWORD}
+sales:
+  aws:
+    region: ${AWS_REGION}
+    command-queue-url: ${SALES_COMMAND_QUEUE_URL}
+    orchestrator-queue-url: ${ORCHESTRATOR_COMMAND_QUEUE_URL}
+  cognito:
+    issuer: https://cognito-idp.${AWS_REGION}.amazonaws.com/${COGNITO_USER_POOL_ID}
+    client-id: ${COGNITO_APP_CLIENT_ID}

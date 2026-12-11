@@ -1,0 +1,8 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5434/ourcar_shop_sales_db}
+    username: ${DB_USERNAME:sales_user}
+    password: ${DB_PASSWORD:local_sales_password}
+sales:
+  local:
+    jwt-secret: ${SALES_LOCAL_JWT_SECRET:}

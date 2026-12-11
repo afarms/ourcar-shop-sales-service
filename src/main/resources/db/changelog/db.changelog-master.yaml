@@ -1,0 +1,7 @@
+databaseChangeLog:
+  - include:
+      file: sql/000001_create_orders.sql
+      relativeToChangelogFile: true
+  - include:
+      file: sql/000002_create_sales_messages.sql
+      relativeToChangelogFile: true
