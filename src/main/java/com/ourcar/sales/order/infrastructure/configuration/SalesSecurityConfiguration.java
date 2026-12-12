@@ -54,6 +54,7 @@ public class SalesSecurityConfiguration {
                                 AuthorityAuthorizationManager.hasAnyRole("ADMIN", "CUSTOMER"),
                                 AuthorityAuthorizationManager.hasAuthority(ACCESS_TOKEN)))
                         .requestMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(server -> server.jwt(jwt -> jwt.jwtAuthenticationConverter(authentication)))
                 .build();
