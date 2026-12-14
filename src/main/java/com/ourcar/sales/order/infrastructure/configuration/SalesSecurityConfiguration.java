@@ -25,16 +25,16 @@ import java.util.ArrayList;
 @Configuration
 public class SalesSecurityConfiguration {
     private static final String ORDERS = "/api/v1/orders";
-    private static final String ACCESS_TOKEN = "COGNITO_ACCESS_TOKEN";
+    private static final String ACCESS_TOKEN = "OURCAR_ACCESS_TOKEN";
 
     @Bean
     SecurityFilterChain salesSecurity(HttpSecurity http) throws Exception {
-        var groups = new JwtGrantedAuthoritiesConverter();
-        groups.setAuthoritiesClaimName("cognito:groups");
-        groups.setAuthorityPrefix("ROLE_");
+        var roles = new JwtGrantedAuthoritiesConverter();
+        roles.setAuthoritiesClaimName("roles");
+        roles.setAuthorityPrefix("ROLE_");
         var authentication = new JwtAuthenticationConverter();
         authentication.setJwtGrantedAuthoritiesConverter(jwt -> {
-            var authorities = new ArrayList<>(groups.convert(jwt));
+            var authorities = new ArrayList<>(roles.convert(jwt));
             if ("access".equals(jwt.getClaims().get("token_use"))) {
                 authorities.add(new SimpleGrantedAuthority(ACCESS_TOKEN));
             }
@@ -44,7 +44,8 @@ public class SalesSecurityConfiguration {
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(routes -> routes
-                        .requestMatchers(HttpMethod.POST, ORDERS).hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.POST, ORDERS).access(AuthorizationManagers.allOf(
+                                AuthorityAuthorizationManager.hasRole("CUSTOMER"), AuthorityAuthorizationManager.hasAuthority(ACCESS_TOKEN)))
                         .requestMatchers(HttpMethod.PATCH, ORDERS + "/*/pickup").access(AuthorizationManagers.allOf(
                                 AuthorityAuthorizationManager.hasRole("ADMIN"), AuthorityAuthorizationManager.hasAuthority(ACCESS_TOKEN)))
                         .requestMatchers(HttpMethod.GET, ORDERS + "/*").access(AuthorizationManagers.allOf(
@@ -64,9 +65,10 @@ public class SalesSecurityConfiguration {
 
     @Bean
     @Profile("prod")
-    JwtDecoder cognitoJwtDecoder(@Value("${sales.cognito.issuer}") String issuer,
-                                @Value("${sales.cognito.client-id}") String clientId) {
-        return validate(NimbusJwtDecoder.withJwkSetUri(issuer + "/.well-known/jwks.json").build(), issuer, clientId);
+    JwtDecoder productionJwtDecoder(@Value("${sales.auth.issuer}") String issuer,
+                                @Value("${sales.auth.audience}") String clientId,
+                                @Value("${sales.auth.jwks-uri}") String jwksUri) {
+        return validate(NimbusJwtDecoder.withJwkSetUri(jwksUri).build(), issuer, clientId);
     }
 
     @Bean
@@ -77,10 +79,10 @@ public class SalesSecurityConfiguration {
             bytes = new byte[32];
             new SecureRandom().nextBytes(bytes);
         } else if (bytes.length < 32) {
-            throw new IllegalArgumentException("SALES_LOCAL_JWT_SECRET must contain at least 32 UTF-8 bytes.");
+            throw new IllegalArgumentException("AUTH_LOCAL_JWT_SECRET must contain at least 32 UTF-8 bytes.");
         }
         return validate(NimbusJwtDecoder.withSecretKey(new SecretKeySpec(bytes, "HmacSHA256")).build(),
-                "urn:ourcar:sales:local", "sales-local");
+                "http://localhost/ourcar-register-local", "ourcar-register-local");
     }
 
     private JwtDecoder validate(NimbusJwtDecoder decoder, String issuer, String clientId) {
@@ -89,15 +91,9 @@ public class SalesSecurityConfiguration {
                 new JwtClaimValidator<String>("sub", subject -> subject != null && !subject.isBlank() && subject.length() <= 255),
                 new JwtClaimValidator<Instant>("exp", expiration -> expiration != null),
                 new JwtClaimValidator<>(
-                        "token_use", use -> "id".equals(use) || "access".equals(use)),
-                jwt -> {
-                    boolean matches = "id".equals(jwt.getClaims().get("token_use"))
-                            ? jwt.getAudience() != null && jwt.getAudience().contains(clientId)
-                            : clientId.equals(jwt.getClaims().get("client_id"));
-                    return matches ? org.springframework.security.oauth2.core.OAuth2TokenValidatorResult.success()
-                            : org.springframework.security.oauth2.core.OAuth2TokenValidatorResult.failure(
-                                    new org.springframework.security.oauth2.core.OAuth2Error("invalid_token"));
-                }));
+                        "token_use", "access"::equals),
+                new JwtClaimValidator<String>("client_id", clientId::equals),
+                new JwtClaimValidator<java.util.List<String>>("aud", audience -> audience != null && audience.contains(clientId))));
         return decoder;
     }
 }

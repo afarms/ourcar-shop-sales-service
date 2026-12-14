@@ -43,7 +43,7 @@ class SalesAuthorizationTest {
     @Test
     void createsFromVerifiedIdTokenAndRejectsBuyerEmailInRequestBody() throws Exception {
         //arrange
-        var buyer = bearer("CUSTOMER", "id", true, "sales-local", SECRET);
+        var buyer = bearer("CUSTOMER", "access", true, "ourcar-register-local", SECRET);
         when(orders.create("signed-subject", EMAIL, "key", UNIT)).thenReturn(order("PENDING"));
         var body = "{\"vehicleUnitId\":\"%s\"}".formatted(UNIT);
         var forgedBody = "{\"vehicleUnitId\":\"%s\",\"buyerEmail\":\"forged@example.com\"}".formatted(UNIT);
@@ -66,9 +66,9 @@ class SalesAuthorizationTest {
     @Test
     void rejectsUnverifiedEmailWrongAudienceAndWrongSignature() throws Exception {
         //arrange
-        var unverified = bearer("CUSTOMER", "id", false, "sales-local", SECRET);
-        var wrongAudience = bearer("CUSTOMER", "id", true, "other-client", SECRET);
-        var wrongSignature = bearer("CUSTOMER", "id", true, "sales-local", "different-unsigned-example-key-32-bytes");
+        var unverified = bearer("CUSTOMER", "access", false, "ourcar-register-local", SECRET);
+        var wrongAudience = bearer("CUSTOMER", "access", true, "other-client", SECRET);
+        var wrongSignature = bearer("CUSTOMER", "access", true, "ourcar-register-local", "different-unsigned-example-key-32-bytes");
         var body = "{\"vehicleUnitId\":\"%s\"}".formatted(UNIT);
 
         //act
@@ -91,9 +91,9 @@ class SalesAuthorizationTest {
     @Test
     void onlyAdminWithAccessTokenMayPickUp() throws Exception {
         //arrange
-        var customer = bearer("CUSTOMER", "access", false, "sales-local", SECRET);
-        var admin = bearer("ADMIN", "access", false, "sales-local", SECRET);
-        var adminId = bearer("ADMIN", "id", true, "sales-local", SECRET);
+        var customer = bearer("CUSTOMER", "access", false, "ourcar-register-local", SECRET);
+        var admin = bearer("ADMIN", "access", false, "ourcar-register-local", SECRET);
+        var adminId = bearer("ADMIN", "id", true, "ourcar-register-local", SECRET);
         var path = ORDERS + "/" + ID + "/pickup";
         when(orders.pickUp(ID)).thenReturn(order("REMOVED"));
 
@@ -106,7 +106,7 @@ class SalesAuthorizationTest {
         //assert
         anonymous.andExpect(status().isUnauthorized());
         denied.andExpect(status().isForbidden());
-        wrongType.andExpect(status().isForbidden());
+        wrongType.andExpect(status().isUnauthorized());
         allowed.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REMOVED"));
 
         //verify
@@ -119,14 +119,11 @@ class SalesAuthorizationTest {
     }
 
     private String bearer(String group, String use, boolean verified, String client, String secret) {
-        var claims = JwtClaimsSet.builder().issuer("urn:ourcar:sales:local").subject("signed-subject")
+        var claims = JwtClaimsSet.builder().issuer("http://localhost/ourcar-register-local").subject("signed-subject")
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(120))
-                .claim("token_use", use).claim("cognito:groups", List.of(group));
-        if ("id".equals(use)) {
-            claims.audience(List.of(client)).claim("email", EMAIL).claim("email_verified", verified);
-        } else {
-            claims.claim("client_id", client);
-        }
+                .claim("token_use", use).claim("roles", List.of(group));
+        claims.audience(List.of(client)).claim("client_id", client)
+                .claim("email", EMAIL).claim("email_verified", verified);
         var encoder = new NimbusJwtEncoder(new ImmutableSecret<>(secret.getBytes(StandardCharsets.UTF_8)));
         return "Bearer " + encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(),
                 claims.build())).getTokenValue();

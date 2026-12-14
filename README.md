@@ -11,7 +11,7 @@ Serviço de pedidos e retirada com Java 21, Spring Boot 3.5.16, PostgreSQL, Liqu
 | `POST /api/v1/orders/{id}/cancel` | Comprador dono ou `ADMIN` | `202` após registrar a desistência. Repetição antes da retirada devolve `202` sem enfileirar outra compensação. Após a retirada, retorna `409`. |
 | `PATCH /api/v1/orders/{id}/pickup` | `ADMIN` | `200` e estado `REMOVED` quando o pedido está em `WAITING_PICKUP` sem desistência registrada. Outros estados retornam `409`. |
 
-Na criação, envie o `idToken` Cognito em `Authorization: Bearer <token>`. O serviço valida assinatura, emissor, audiência, expiração, grupo, `sub`, `email` e `email_verified=true`. Um access token com as mesmas claims de e-mail verificadas também é aceito na criação. Consulta, cancelamento e retirada exigem access token, com `client_id` validado. O grupo `CUSTOMER`, atribuído após a confirmação de cadastro no Register, representa o vínculo de comprador. O `buyerId` dos envelopes é um UUID determinístico derivado do `sub` no namespace do Sales, e o `sub` original controla a propriedade do pedido. O e-mail só entra no payload de `CreateOrderSaga`, fica fora da resposta HTTP e é omitido dos logs.
+Use o `accessToken` emitido pelo Register em `Authorization: Bearer <token>`. Na criação, o Sales também exige `email_verified=true` e usa o e-mail assinado no JWT para iniciar a SAGA. O `buyerId` deriva do `sub` estável e o `sub` controla a propriedade do pedido.
 
 A chave de idempotência aceita 1 a 128 caracteres ASCII visíveis. Ela é vinculada ao `sub` e ao hash do UUID normalizado da unidade. A repetição devolve o mesmo `201`, `Location` e snapshot inicial. Outra unidade com a mesma chave retorna `409`. Cancelamento e retirada usam o mesmo lock de linha para que apenas uma dessas operações vença a disputa.
 
@@ -34,15 +34,15 @@ mvn -B -Pintegration verify
 
 O perfil `local` usa a API em `localhost:8082`, o PostgreSQL em `localhost:5434` e deixa o consumidor e o publicador SQS desativados. Para trocar o banco, defina `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`. O OpenAPI está em `/v3/api-docs` e o Swagger UI em `/swagger-ui.html`.
 
-Para chamadas autenticadas locais, configure `SALES_LOCAL_JWT_SECRET` com pelo menos 32 bytes UTF-8 e assine JWTs HS256 com `iss=urn:ourcar:sales:local`, `sub`, `exp`, `cognito:groups` e `token_use`. Use `aud=sales-local` no ID token, com `email` e `email_verified=true`, ou `client_id=sales-local` no access token. Sem segredo configurado, o Sales usa uma chave efêmera. Os testes padrão usam chaves de teste e mocks e dispensam Docker e AWS. O perfil de integração usa PostgreSQL 17 em Testcontainers.
+Localmente, faça login no Register e use a mesma Variable `AUTH_LOCAL_JWT_SECRET` em ambos os serviços. Os testes usam chaves e mocks locais.
 
 ## Produção AWS
 
 | Variável | Valor |
 | --- | --- |
 | `SPRING_PROFILES_ACTIVE` | `prod` |
-| `AWS_REGION` | Região do Cognito e das filas |
-| `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID` | IDs do User Pool e do App Client |
+| `AWS_REGION` | Região das filas |
+| `AUTH_ISSUER`, `AUTH_JWKS_URI` | Emissor e endereço interno do JWKS do Register. A audiência padrão é `ourcar-shop-api`. |
 | `DB_HOST`, `DB_PASSWORD` | DNS do RDS e senha de Sales |
 | `DB_PORT`, `DB_USERNAME` | Padrões `5432` e `sales_user` |
 | `DB_SSL_ROOT_CERT` | Caminho do bundle CA do RDS montado no pod |
