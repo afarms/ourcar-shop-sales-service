@@ -6,12 +6,12 @@ Serviço de pedidos e retirada com Java 21, Spring Boot 3.5.16, PostgreSQL, Liqu
 
 | Método e rota | Acesso | Comportamento |
 | --- | --- | --- |
-| `POST /api/v1/orders` | `CUSTOMER` com e-mail verificado | `201`, `Location` e pedido `PENDING`. Exige `Idempotency-Key` e corpo `{"vehicleUnitId":"<UUID>"}`. |
+| `POST /api/v1/orders` | `CUSTOMER` com e-mail informado no JWT | `201`, `Location` e pedido `PENDING`. Exige `Idempotency-Key` e corpo `{"vehicleUnitId":"<UUID>"}`. |
 | `GET /api/v1/orders/{id}` | Comprador dono ou `ADMIN` | `200` e estado atual. Para outro comprador, `404`. |
 | `POST /api/v1/orders/{id}/cancel` | Comprador dono ou `ADMIN` | `202` após registrar a desistência. Repetição antes da retirada devolve `202` sem enfileirar outra compensação. Após a retirada, retorna `409`. |
 | `PATCH /api/v1/orders/{id}/pickup` | `ADMIN` | `200` e estado `REMOVED` quando o pedido está em `WAITING_PICKUP` sem desistência registrada. Outros estados retornam `409`. |
 
-Use o `accessToken` emitido pelo Register em `Authorization: Bearer <token>`. Na criação, o Sales também exige `email_verified=true` e usa o e-mail assinado no JWT para iniciar a SAGA. O `buyerId` deriva do `sub` estável e o `sub` controla a propriedade do pedido.
+Use o `accessToken` emitido pelo Register em `Authorization: Bearer <token>`. Na criação, o Sales usa o e-mail assinado no JWT para iniciar a SAGA. O `buyerId` deriva do `sub` estável e o `sub` controla a propriedade do pedido.
 
 A chave de idempotência aceita 1 a 128 caracteres ASCII visíveis. Ela é vinculada ao `sub` e ao hash do UUID normalizado da unidade. A repetição devolve o mesmo `201`, `Location` e snapshot inicial. Outra unidade com a mesma chave retorna `409`. Cancelamento e retirada usam o mesmo lock de linha para que apenas uma dessas operações vença a disputa.
 

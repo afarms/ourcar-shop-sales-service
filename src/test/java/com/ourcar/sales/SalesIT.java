@@ -267,7 +267,7 @@ class SalesIT {
     }
 
     private RequestPostProcessor buyer(String subject) {
-        return jwt().jwt(token -> token.subject(subject).claim("email", EMAIL).claim("email_verified", true))
+        return jwt().jwt(token -> token.subject(subject).claim("email", EMAIL))
                 .authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"), new SimpleGrantedAuthority("OURCAR_ACCESS_TOKEN"));
     }
 

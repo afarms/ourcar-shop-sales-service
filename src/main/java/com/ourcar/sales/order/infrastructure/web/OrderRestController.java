@@ -26,8 +26,7 @@ public class OrderRestController {
                                                 @Valid @RequestBody CreateOrderRequest request,
                                                 JwtAuthenticationToken authentication) {
         var token = authentication.getToken();
-        if (!Boolean.TRUE.equals(token.getClaims().get("email_verified"))
-                || !(token.getClaims().get("email") instanceof String email)) {
+        if (!(token.getClaims().get("email") instanceof String email)) {
             throw new BuyerIdentityException();
         }
         var order = OrderResponse.from(orders.create(token.getSubject(), email, key, request.vehicleUnitId()));
