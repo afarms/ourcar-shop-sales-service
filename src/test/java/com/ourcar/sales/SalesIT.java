@@ -70,14 +70,14 @@ class SalesIT {
         var unit = UUID.randomUUID();
 
         //act
-        var requests = concurrently(() -> create("same", unit, buyer("buyer-a")),
-                () -> create("same", unit, buyer("buyer-a")));
+        var requests = concurrently(() -> create("same", unit, buyer("60000000-0000-0000-0000-000000000006")),
+                () -> create("same", unit, buyer("60000000-0000-0000-0000-000000000006")));
         var original = response(requests.getFirst());
         var created = events("CreateOrderSaga").getFirst();
         handler.handle(command(created, "UpdateOrderStatus", 1));
-        var replay = create("same", unit, buyer("buyer-a"));
-        var conflict = create("same", UUID.randomUUID(), buyer("buyer-a"));
-        var independent = create("same", unit, buyer("buyer-b"));
+        var replay = create("same", unit, buyer("60000000-0000-0000-0000-000000000006"));
+        var conflict = create("same", UUID.randomUUID(), buyer("60000000-0000-0000-0000-000000000006"));
+        var independent = create("same", unit, buyer("60000000-0000-0000-0000-000000000007"));
 
         //assert
         requests.getFirst().andExpect(status().isCreated());
@@ -95,7 +95,7 @@ class SalesIT {
         assertThat(created.at("/payload").has("buyerSub")).isFalse();
         assertThat(original.has("buyerEmail")).isFalse();
         assertThat(jdbc.queryForObject("SELECT buyer_sub FROM orders WHERE id = ?", String.class,
-                UUID.fromString(id(original)))).isEqualTo("buyer-a");
+                UUID.fromString(id(original)))).isEqualTo("60000000-0000-0000-0000-000000000006");
     }
 
     @Test
@@ -105,18 +105,18 @@ class SalesIT {
         var id = order.at("/payload/orderId").asText();
 
         //act
-        var owner = mvc.perform(get(ORDERS + "/" + id).with(buyer("buyer-a")));
-        var stranger = mvc.perform(get(ORDERS + "/" + id).with(buyer("buyer-b")));
-        var deniedCancel = cancel(id, buyer("buyer-b"));
+        var owner = mvc.perform(get(ORDERS + "/" + id).with(buyer("60000000-0000-0000-0000-000000000006")));
+        var stranger = mvc.perform(get(ORDERS + "/" + id).with(buyer("60000000-0000-0000-0000-000000000007")));
+        var deniedCancel = cancel(id, buyer("60000000-0000-0000-0000-000000000007"));
         var adminGet = mvc.perform(get(ORDERS + "/" + id).with(admin()));
         var earlyPickup = pickup(id, admin());
         handler.handle(command(order, "CompleteOrder", 2));
-        var customerPickup = pickup(id, buyer("buyer-a"));
-        var accepted = cancel(id, buyer("buyer-a"));
+        var customerPickup = pickup(id, buyer("60000000-0000-0000-0000-000000000006"));
+        var accepted = cancel(id, buyer("60000000-0000-0000-0000-000000000006"));
         var repeated = cancel(id, admin());
         var blockedPickup = pickup(id, admin());
         handler.handle(command(order, "CancelOrder", 3));
-        var completedCancel = cancel(id, buyer("buyer-a"));
+        var completedCancel = cancel(id, buyer("60000000-0000-0000-0000-000000000006"));
 
         //assert
         owner.andExpect(status().isOk());
@@ -145,7 +145,7 @@ class SalesIT {
         handler.handle(command(order, "CompleteOrder", 2));
 
         //act
-        var results = concurrently(() -> cancel(id, buyer("buyer-a")), () -> pickup(id, admin()));
+        var results = concurrently(() -> cancel(id, buyer("60000000-0000-0000-0000-000000000006")), () -> pickup(id, admin()));
 
         //assert
         int cancelStatus = results.getFirst().andReturn().getResponse().getStatus();
@@ -209,7 +209,7 @@ class SalesIT {
     }
 
     private JsonNode createOrder() throws Exception {
-        create("create", UUID.randomUUID(), buyer("buyer-a")).andExpect(status().isCreated());
+        create("create", UUID.randomUUID(), buyer("60000000-0000-0000-0000-000000000006")).andExpect(status().isCreated());
         return events("CreateOrderSaga").getFirst();
     }
 

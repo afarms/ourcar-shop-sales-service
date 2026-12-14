@@ -3,6 +3,7 @@ package com.ourcar.sales.order.core.usecase;
 import com.ourcar.sales.order.core.entity.Order;
 import com.ourcar.sales.order.core.enums.OrderStatus;
 import com.ourcar.sales.order.core.event.SalesEvent;
+import com.ourcar.sales.order.core.exception.BuyerIdentityException;
 import com.ourcar.sales.order.core.exception.OrderConflictException;
 import com.ourcar.sales.order.core.exception.OrderNotFoundException;
 import com.ourcar.sales.order.core.gateway.OrderGateway;
@@ -28,11 +29,12 @@ class ManageOrdersTest {
     private final SalesEventGateway events = mock(SalesEventGateway.class);
     private final Instant now = Instant.parse("2026-12-09T15:00:00Z");
     private final ManageOrders useCase = new ManageOrders(orders, events, Clock.fixed(now, ZoneOffset.UTC));
-    private final BuyerIdentity owner = new BuyerIdentity("cognito-owner", "buyer@example.com");
+    private final UUID ownerId = UUID.fromString("60000000-0000-0000-0000-000000000006");
+    private final BuyerIdentity owner = new BuyerIdentity(ownerId.toString(), "buyer@example.com");
     private final UUID unit = UUID.randomUUID();
 
     @Test
-    void createsPendingOrderAndPublishesTheVerifiedIdentityOnlyInTheEvent() {
+    void usesTheJwtSubjectAsBuyerIdInTheOrderAndEvent() {
         //arrange
         when(orders.claimCreation(eq(owner.subject()), eq("create"), matches("[0-9a-f]{64}"), any()))
                 .thenReturn(true);
@@ -43,13 +45,19 @@ class ManageOrdersTest {
         //assert
         assertThat(order.status()).isEqualTo(OrderStatus.PENDING);
         assertThat(order.buyerSub()).isEqualTo(owner.subject());
-        assertThat(order.buyerId()).isEqualTo(owner.buyerId());
+        assertThat(order.buyerId()).isEqualTo(ownerId);
         assertThat(order.toString()).doesNotContain(owner.email(), owner.subject());
 
         //verify
         verify(orders).create(order);
         verify(events).enqueue(argThat(event -> event.orderId().equals(order.id())
-                && event.payload().equals(new SalesEvent.Created(owner.buyerId(), unit, owner.email()))));
+                && event.payload().equals(new SalesEvent.Created(ownerId, unit, owner.email()))));
+    }
+
+    @Test
+    void rejectsSubjectsOutsideTheRegisterUuidFormat() {
+        assertThat(catchThrowable(() -> new BuyerIdentity("1-1-1-1-1", owner.email())))
+                .isInstanceOf(BuyerIdentityException.class);
     }
 
     @Test

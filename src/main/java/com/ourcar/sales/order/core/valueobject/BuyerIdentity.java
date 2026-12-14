@@ -2,20 +2,22 @@ package com.ourcar.sales.order.core.valueobject;
 
 import com.ourcar.sales.order.core.exception.BuyerIdentityException;
 
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 public record BuyerIdentity(String subject, String email) {
+    private static final Pattern UUID_SUBJECT =
+            Pattern.compile("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+
     public BuyerIdentity {
-        if (subject == null || subject.isBlank() || subject.length() > 255 || email == null
+        if (subject == null || !UUID_SUBJECT.matcher(subject).matches() || email == null
                 || email.length() > 2048 || !email.matches("[^\\s@]+@[^\\s@]+")) {
             throw new BuyerIdentityException();
         }
     }
 
     public UUID buyerId() {
-        // Keep one UUID namespace for Sales across all orders and all Cognito subjects.
-        return UUID.nameUUIDFromBytes(("ourcar-shop:sales:buyer:" + subject).getBytes(StandardCharsets.UTF_8));
+        return UUID.fromString(subject);
     }
 
     @Override

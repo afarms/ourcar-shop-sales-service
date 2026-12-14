@@ -44,7 +44,7 @@ class SalesAuthorizationTest {
     void createsFromAccessTokenAndRejectsBuyerEmailInRequestBody() throws Exception {
         //arrange
         var buyer = bearer("CUSTOMER", "access", true, "ourcar-register-local", SECRET);
-        when(orders.create("signed-subject", EMAIL, "key", UNIT)).thenReturn(order("PENDING"));
+        when(orders.create("60000000-0000-0000-0000-000000000006", EMAIL, "key", UNIT)).thenReturn(order("PENDING"));
         var body = "{\"vehicleUnitId\":\"%s\"}".formatted(UNIT);
         var forgedBody = "{\"vehicleUnitId\":\"%s\",\"buyerEmail\":\"forged@example.com\"}".formatted(UNIT);
 
@@ -59,7 +59,7 @@ class SalesAuthorizationTest {
         rejected.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_ORDER_REQUEST"));
 
         //verify
-        verify(orders).create("signed-subject", EMAIL, "key", UNIT);
+        verify(orders).create("60000000-0000-0000-0000-000000000006", EMAIL, "key", UNIT);
         verifyNoMoreInteractions(orders);
     }
 
@@ -119,7 +119,7 @@ class SalesAuthorizationTest {
     }
 
     private String bearer(String group, String use, boolean includeEmail, String client, String secret) {
-        var claims = JwtClaimsSet.builder().issuer("http://localhost/ourcar-register-local").subject("signed-subject")
+        var claims = JwtClaimsSet.builder().issuer("http://localhost/ourcar-register-local").subject("60000000-0000-0000-0000-000000000006")
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(120))
                 .claim("token_use", use).claim("roles", List.of(group));
         claims.audience(List.of(client)).claim("client_id", client);
