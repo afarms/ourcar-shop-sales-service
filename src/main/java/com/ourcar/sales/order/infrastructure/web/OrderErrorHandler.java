@@ -25,7 +25,7 @@ class OrderErrorHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(BuyerIdentityException.class)
     ProblemDetail invalidIdentity() {
-        return problem(HttpStatus.FORBIDDEN, "VERIFIED_BUYER_REQUIRED", "Comprador com e-mail verificado exigido.");
+        return problem(HttpStatus.FORBIDDEN, "BUYER_EMAIL_REQUIRED", "E-mail do comprador exigido.");
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

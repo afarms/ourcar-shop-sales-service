@@ -41,7 +41,7 @@ class SalesAuthorizationTest {
     @MockitoBean OrderController orders;
 
     @Test
-    void createsFromVerifiedIdTokenAndRejectsBuyerEmailInRequestBody() throws Exception {
+    void createsFromAccessTokenAndRejectsBuyerEmailInRequestBody() throws Exception {
         //arrange
         var buyer = bearer("CUSTOMER", "access", true, "ourcar-register-local", SECRET);
         when(orders.create("signed-subject", EMAIL, "key", UNIT)).thenReturn(order("PENDING"));
@@ -64,15 +64,15 @@ class SalesAuthorizationTest {
     }
 
     @Test
-    void rejectsUnverifiedEmailWrongAudienceAndWrongSignature() throws Exception {
+    void rejectsMissingEmailWrongAudienceAndWrongSignature() throws Exception {
         //arrange
-        var unverified = bearer("CUSTOMER", "access", false, "ourcar-register-local", SECRET);
+        var missingEmail = bearer("CUSTOMER", "access", false, "ourcar-register-local", SECRET);
         var wrongAudience = bearer("CUSTOMER", "access", true, "other-client", SECRET);
         var wrongSignature = bearer("CUSTOMER", "access", true, "ourcar-register-local", "different-unsigned-example-key-32-bytes");
         var body = "{\"vehicleUnitId\":\"%s\"}".formatted(UNIT);
 
         //act
-        var rejectedEmail = mvc.perform(post(ORDERS).header(HttpHeaders.AUTHORIZATION, unverified)
+        var rejectedEmail = mvc.perform(post(ORDERS).header(HttpHeaders.AUTHORIZATION, missingEmail)
                 .header("Idempotency-Key", "key").contentType(APPLICATION_JSON).content(body));
         var rejectedAudience = mvc.perform(post(ORDERS).header(HttpHeaders.AUTHORIZATION, wrongAudience)
                 .header("Idempotency-Key", "key").contentType(APPLICATION_JSON).content(body));
@@ -118,12 +118,14 @@ class SalesAuthorizationTest {
         return new OrderData(ID, UNIT, status, null, null, Instant.EPOCH, null, null, null);
     }
 
-    private String bearer(String group, String use, boolean verified, String client, String secret) {
+    private String bearer(String group, String use, boolean includeEmail, String client, String secret) {
         var claims = JwtClaimsSet.builder().issuer("http://localhost/ourcar-register-local").subject("signed-subject")
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(120))
                 .claim("token_use", use).claim("roles", List.of(group));
-        claims.audience(List.of(client)).claim("client_id", client)
-                .claim("email", EMAIL).claim("email_verified", verified);
+        claims.audience(List.of(client)).claim("client_id", client);
+        if (includeEmail) {
+            claims.claim("email", EMAIL);
+        }
         var encoder = new NimbusJwtEncoder(new ImmutableSecret<>(secret.getBytes(StandardCharsets.UTF_8)));
         return "Bearer " + encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(),
                 claims.build())).getTokenValue();
