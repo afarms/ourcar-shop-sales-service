@@ -268,12 +268,12 @@ class SalesIT {
 
     private RequestPostProcessor buyer(String subject) {
         return jwt().jwt(token -> token.subject(subject).claim("email", EMAIL).claim("email_verified", true))
-                .authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"), new SimpleGrantedAuthority("COGNITO_ACCESS_TOKEN"));
+                .authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"), new SimpleGrantedAuthority("OURCAR_ACCESS_TOKEN"));
     }
 
     private RequestPostProcessor admin() {
         return jwt().jwt(token -> token.subject("admin"))
-                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("COGNITO_ACCESS_TOKEN"));
+                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("OURCAR_ACCESS_TOKEN"));
     }
 
     private <T> List<T> concurrently(Callable<T> first, Callable<T> second) throws Exception {

@@ -5,4 +5,4 @@ spring:
     password: ${DB_PASSWORD:local_sales_password}
 sales:
   local:
-    jwt-secret: ${SALES_LOCAL_JWT_SECRET:}
+    jwt-secret: ${AUTH_LOCAL_JWT_SECRET:ourcar-local-development-only-2026}
