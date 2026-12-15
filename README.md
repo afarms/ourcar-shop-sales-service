@@ -1,16 +1,10 @@
 # ourcar-shop-sales-service
 
-Cria pedidos para compradores cadastrados e controla consulta, desistência e retirada. O processamento da reserva e da compra ocorre pela SAGA assíncrona.
+Cria pedidos para compradores cadastrados e controla consulta, desistência e retirada. A resposta `201` confirma a criação do pedido. A reserva depende da resposta assíncrona do Inventory.
 
 ## Stack e persistência
 
-* Java 21
-* Spring Boot 3.5
-* PostgreSQL
-* Liquibase 
-* SQS. 
-
-Em `prod`, usa `ourcar_shop_sales_db` com TLS (Transport Layer Security) `verify-full` e SQS via IRSA. `orders` e `order_idempotency` persistem pedidos e replays HTTP. `sales_inbox` e `sales_outbox` persistem processamento e publicação.
+Java 21, Spring Boot 3.5, PostgreSQL e Liquibase. Em `prod`, usa `ourcar_shop_sales_db` com TLS `verify-full` e SQS via IRSA. `orders` e `order_idempotency` persistem pedidos e replays HTTP. `sales_inbox` e `sales_outbox` persistem processamento e publicação.
 
 ## Endpoints e eventos
 
@@ -36,9 +30,9 @@ Use JDK 21, Maven e Docker. API na porta `8082`, PostgreSQL local na `5434` e Sw
 
 ```powershell
 docker compose up -d --wait postgres
-mvn spring-boot:run
 mvn -B test
 mvn -B -Pintegration verify
+mvn spring-boot:run
 ```
 
 Em `prod`, o manifesto injeta `AUTH_ISSUER`, `AUTH_JWKS_URI`, configuração do RDS e `SALES_COMMAND_QUEUE_URL` e `ORCHESTRATOR_COMMAND_QUEUE_URL`.
