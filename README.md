@@ -25,7 +25,7 @@ Em `prod`, usa `ourcar_shop_sales_db` com TLS (Transport Layer Security) `verify
 
 ## Ciclo do pedido e segurança
 
-- O `sub` canônico em UUID do access token do Register é persistido em `buyer_sub` para autorização e idempotência. O mesmo UUID vai em `buyerId` nas mensagens. O e-mail vem da claim assinada do JWT.
+- O `sub` canônico em UUID do access token do Register é persistido em `buyer_sub` para autorização e idempotência. O mesmo UUID vai em `buyerId` nas mensagens. O e-mail vem da claim assinada do JWT e segue em `CreateOrderSaga` como `buyerEmail`. A Notification Lambda realiza o envio SMTP.
 - `Idempotency-Key` aceita 1–128 caracteres ASCII visíveis. Mesma chave, comprador e unidade retornam o snapshot original. Outra unidade com a mesma chave retorna `409`.
 - O pedido começa em `PENDING` e pode seguir para `RESERVED` e `WAITING_PICKUP`. O Orchestrator só libera conclusão após confirmar a venda no Inventory. `CompleteOrder` inclui o preço e o ID da confirmação de estoque, podendo chegar antes de `UpdateOrderStatus`.
 - Cancelamento e retirada disputam o mesmo lock de linha. O pedido resulta em `CANCELED` após compensações ou `REMOVED` após retirada. O consumidor confirma após commit e a outbox preserva o mesmo ID em retry.
