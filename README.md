@@ -1,29 +1,38 @@
 # ourcar-shop-sales-service
 
-Serviço de pedidos e retirada com Java 21, Spring Boot 3.5.16, PostgreSQL, Liquibase e SQS. O contexto `order` separa regras e portas em `core`, adaptação em `interfaceadapter` e `presenter`, e Spring MVC, segurança, JPA e AWS SDK em `infrastructure`.
+Cria pedidos para compradores cadastrados e controla consulta, desistência e retirada. O processamento da reserva e da compra ocorre pela SAGA assíncrona.
 
-## API
+## Stack e persistência
 
-| Método e rota | Acesso | Comportamento |
+* Java 21
+* Spring Boot 3.5
+* PostgreSQL
+* Liquibase 
+* SQS. 
+
+Em `prod`, usa `ourcar_shop_sales_db` com TLS (Transport Layer Security) `verify-full` e SQS via IRSA. `orders` e `order_idempotency` persistem pedidos e replays HTTP. `sales_inbox` e `sales_outbox` persistem processamento e publicação.
+
+## Endpoints e eventos
+
+| Método ou fila | Acesso | Regra |
 | --- | --- | --- |
-| `POST /api/v1/orders` | `CUSTOMER` com e-mail informado no JWT | `201`, `Location` e pedido `PENDING`. Exige `Idempotency-Key` e corpo `{"vehicleUnitId":"<UUID>"}`. |
-| `GET /api/v1/orders/{id}` | Comprador dono ou `ADMIN` | `200` e estado atual. Para outro comprador, `404`. |
-| `POST /api/v1/orders/{id}/cancel` | Comprador dono ou `ADMIN` | `202` após registrar a desistência. Repetição antes da retirada devolve `202` sem enfileirar outra compensação. Após a retirada, retorna `409`. |
-| `PATCH /api/v1/orders/{id}/pickup` | `ADMIN` | `200` e estado `REMOVED` quando o pedido está em `WAITING_PICKUP` sem desistência registrada. Outros estados retornam `409`. |
+| `POST /api/v1/orders` | `CUSTOMER` com e-mail no JWT | Corpo `{"vehicleUnitId":"<UUID>"}` e header `Idempotency-Key`. Retorna `201`, `Location` e pedido `PENDING`. |
+| `GET /api/v1/orders/{id}` | Dono ou `ADMIN` | Estado atual. Pedido de outro comprador retorna `404`. |
+| `POST /api/v1/orders/{id}/cancel` | Dono ou `ADMIN` | Registra a desistência e retorna `202`. Após retirada retorna `409`. |
+| `PATCH /api/v1/orders/{id}/pickup` | `ADMIN` | Retorna `REMOVED` se o pedido está em `WAITING_PICKUP` e sem desistência registrada. |
+| `sales-command-queue` | Consumo via IRSA | Recebe `UpdateOrderStatus`, `CompleteOrder` e `CancelOrder`. |
+| `orchestrator-command-queue` | Publicação via IRSA | Envia `CreateOrderSaga`, `CancelOrderSaga`, `OrderPickedUp` e `SagaActionApplied` para conclusão ou cancelamento. |
 
-Use o `accessToken` emitido pelo Register em `Authorization: Bearer <token>`. Na criação, o Sales usa o e-mail assinado no JWT para iniciar a SAGA. O `sub` deve ser um UUID canônico em minúsculas. O Sales grava esse valor em `buyer_sub` para controlar a propriedade do pedido e usa o mesmo UUID como `buyerId` na SAGA.
+## Ciclo do pedido e segurança
 
-A chave de idempotência aceita 1 a 128 caracteres ASCII visíveis. Ela é vinculada ao `sub` e ao hash do UUID normalizado da unidade. A repetição devolve o mesmo `201`, `Location` e snapshot inicial. Outra unidade com a mesma chave retorna `409`. Cancelamento e retirada usam o mesmo lock de linha para que apenas uma dessas operações vença a disputa.
+- O `sub` canônico em UUID do access token do Register é persistido em `buyer_sub` para autorização e idempotência. O mesmo UUID vai em `buyerId` nas mensagens. O e-mail vem da claim assinada do JWT.
+- `Idempotency-Key` aceita 1–128 caracteres ASCII visíveis. Mesma chave, comprador e unidade retornam o snapshot original. Outra unidade com a mesma chave retorna `409`.
+- O pedido começa em `PENDING` e pode seguir para `RESERVED` e `WAITING_PICKUP`. O Orchestrator só libera conclusão após confirmar a venda no Inventory. `CompleteOrder` inclui o preço e o ID da confirmação de estoque, podendo chegar antes de `UpdateOrderStatus`.
+- Cancelamento e retirada disputam o mesmo lock de linha. O pedido resulta em `CANCELED` após compensações ou `REMOVED` após retirada. O consumidor confirma após commit e a outbox preserva o mesmo ID em retry.
 
-## SAGA e migrations
+## Execução local e testes
 
-- `000001_create_orders.sql` cria `orders` e `order_idempotency`.
-- `000002_create_sales_messages.sql` cria `sales_inbox`, `sales_outbox` e o índice de publicação pendente.
-- A fila `sales-command-queue` entrega `UpdateOrderStatus`, `CompleteOrder` e `CancelOrder` no envelope v1. O serviço confere o vínculo com o pedido, protege contra revisões antigas e confirma ao SQS após o commit.
-- `orchestrator-command-queue` recebe `CreateOrderSaga`, `CancelOrderSaga`, `OrderPickedUp` e `SagaActionApplied` para `CompleteOrder` e `CancelOrder`. Pedido, inbox ou chave HTTP e outbox compartilham a transação. Um retry de publicação reutiliza o corpo e o `messageId` persistidos.
-- `CompleteOrder` pode chegar antes de `UpdateOrderStatus`. Ele já inclui o preço e o ID de confirmação de estoque, que o Sales persiste. O orquestrador é responsável por atestar que o Inventory aplicou o `ConfirmSale` antes de publicar `CompleteOrder`.
-
-## Desenvolvimento e testes
+Use JDK 21, Maven e Docker. API na porta `8082`, PostgreSQL local na `5434` e Swagger em `/swagger-ui.html`. O perfil `local` desativa SQS. Para autenticação local, use a mesma `AUTH_LOCAL_JWT_SECRET` do Register.
 
 ```powershell
 docker compose up -d --wait postgres
@@ -32,21 +41,4 @@ mvn -B test
 mvn -B -Pintegration verify
 ```
 
-O perfil `local` usa a API em `localhost:8082`, o PostgreSQL em `localhost:5434` e deixa o consumidor e o publicador SQS desativados. Para trocar o banco, defina `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`. O OpenAPI está em `/v3/api-docs` e o Swagger UI em `/swagger-ui.html`.
-
-Localmente, faça login no Register e use a mesma Variable `AUTH_LOCAL_JWT_SECRET` em ambos os serviços. Os testes usam chaves e mocks locais.
-
-## Produção AWS
-
-| Variável | Valor |
-| --- | --- |
-| `SPRING_PROFILES_ACTIVE` | `prod` |
-| `AWS_REGION` | Região das filas |
-| `AUTH_ISSUER`, `AUTH_JWKS_URI` | Emissor e endereço interno do JWKS do Register. A audiência padrão é `ourcar-shop-api`. |
-| `DB_HOST`, `DB_PASSWORD` | DNS do RDS e senha de Sales |
-| `DB_PORT`, `DB_USERNAME` | Padrões `5432` e `sales_user` |
-| `DB_SSL_ROOT_CERT` | Caminho do bundle CA do RDS montado no pod |
-| `SALES_COMMAND_QUEUE_URL` | URL de `sales-command-queue` |
-| `ORCHESTRATOR_COMMAND_QUEUE_URL` | URL de `orchestrator-command-queue` |
-
-O perfil usa o banco `ourcar_shop_sales_db` com TLS `verify-full`. O SDK usa as credenciais temporárias da role IRSA vinculada à ServiceAccount. Na implantação, publique também `GET /api/v1/orders/{id}` na borda e no ingress para disponibilizar a consulta externamente.
+Em `prod`, o manifesto injeta `AUTH_ISSUER`, `AUTH_JWKS_URI`, configuração do RDS e `SALES_COMMAND_QUEUE_URL` e `ORCHESTRATOR_COMMAND_QUEUE_URL`.
