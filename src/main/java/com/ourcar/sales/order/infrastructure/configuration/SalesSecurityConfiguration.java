@@ -24,6 +24,7 @@ import java.util.ArrayList;
 
 @Configuration
 public class SalesSecurityConfiguration {
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final String ORDERS = "/api/v1/orders";
     private static final String ACCESS_TOKEN = "OURCAR_ACCESS_TOKEN";
 
@@ -77,7 +78,7 @@ public class SalesSecurityConfiguration {
         var bytes = secret.getBytes(StandardCharsets.UTF_8);
         if (secret.isEmpty()) {
             bytes = new byte[32];
-            new SecureRandom().nextBytes(bytes);
+            SECURE_RANDOM.nextBytes(bytes);
         } else if (bytes.length < 32) {
             throw new IllegalArgumentException("AUTH_LOCAL_JWT_SECRET must contain at least 32 UTF-8 bytes.");
         }
