@@ -38,7 +38,25 @@ Use JDK 21, Maven e Docker. API na porta `8082`, PostgreSQL local na `5434` e Sw
 docker compose up -d --wait postgres
 mvn spring-boot:run
 mvn -B test
-mvn -B -Pintegration verify
+mvn -B -Pintegration clean verify
 ```
 
 Em `prod`, o manifesto injeta `AUTH_ISSUER`, `AUTH_JWKS_URI`, configuração do RDS e `SALES_COMMAND_QUEUE_URL` e `ORCHESTRATOR_COMMAND_QUEUE_URL`.
+
+## JaCoCo e SonarQube Cloud
+
+Com Java 21 e Docker, execute `mvn -B -Pintegration clean verify`. O JaCoCo combina os testes unitários e o `SalesIT` com PostgreSQL via Testcontainers. Abra `target/site/jacoco/index.html` para consultar a cobertura local. O scanner importa `target/site/jacoco/jacoco.xml` automaticamente.
+
+1. No [projeto Sales](https://sonarcloud.io/dashboard?id=afarms_ourcar-shop-sales-service), abra **Administration → Analysis Method** e desative **Automatic Analysis** antes de ativar o scanner do CI.
+2. No SonarQube Cloud, use **Access Tokens → Personal Tokens**. Gere um token com uma conta que possa executar análises no Sales.
+3. Nos [segredos do GitHub Actions](https://github.com/afarms/ourcar-shop-sales-service/settings/secrets/actions), crie o segredo de repositório `SONAR_TOKEN`. O CI roda fora do ambiente `prod`.
+4. Abra um PR interno para `main`. Confira no [CI](.github/workflows/ci.yml) a etapa do scanner, o resultado do Quality Gate e o artefato `jacoco-sales`. PRs de forks e do Dependabot executam somente os testes e a cobertura.
+5. Após o merge, consulte **Measures → Coverage** no Sonar. Use **Overall Code** para o projeto e **New Code** para as alterações recentes.
+
+## Publicação
+
+Um push na `main` inicia o [CI/CD](.github/workflows/cd.yml). O job `verify` chama o CI para o commit integrado. Falha de teste, token ausente, reprovação do Quality Gate ou espera superior a 300 segundos pelo Sonar bloqueiam o job `publish`.
+
+O CD monta a imagem na porta 8082 com o JAR validado da mesma execução. Se a tag imutável do commit já existir no ECR, reutiliza a imagem. O build local com `docker build .` continua compilando a partir do código-fonte.
+
+Para analisar a `main` sem publicar, execute `ci.yml` manualmente. A execução manual de `cd.yml` sempre valida antes de publicar no ECR. Desmarque `deploy_to_eks` para pular a atualização do EKS.
