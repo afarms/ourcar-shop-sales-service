@@ -62,11 +62,11 @@ jobs:
         with:
           name: sales-jar-${{ github.sha }}
           path: verified
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
-      - uses: aws-actions/amazon-ecr-login@v2
+      - uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
       - name: Publish commit and latest tags
         id: image
         run: |
@@ -103,8 +103,8 @@ jobs:
         run: |
           dir=$(mktemp -d)
           base=https://dl.k8s.io/release/v1.35.2/bin/linux/amd64
-          curl -fsSL --retry 3 "$base/kubectl" -o "$dir/kubectl"
-          curl -fsSL --retry 3 "$base/kubectl.sha256" -o "$dir/kubectl.sha256"
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$base/kubectl" -o "$dir/kubectl"
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$base/kubectl.sha256" -o "$dir/kubectl.sha256"
           (cd "$dir" && printf '%s  kubectl\n' "$(cat kubectl.sha256)" | sha256sum --check)
           chmod +x "$dir/kubectl"
           export PATH="$dir:$PATH"
